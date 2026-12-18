@@ -467,6 +467,7 @@
 
   .news-card__badge--vk{color:#b7d2f5; background:rgba(74,118,168,.32); box-shadow:0 0 0 1px rgba(143,192,255,.25)}
   .news-card__badge--max{color:#d2c7ff; background:rgba(124,97,255,.26); box-shadow:0 0 0 1px rgba(160,140,255,.3)}
+  .news-card__badge--tg{color:#f3d9a4; background:rgba(215,165,74,.24); box-shadow:0 0 0 1px rgba(215,165,74,.42)}
 
   .news-card__title{
     margin:6px 0 6px;
@@ -1031,6 +1032,14 @@
     </button>
   </nav>
 
+  <section class="news" id="announce" aria-labelledby="announceTitle" hidden>
+    <div class="news__head">
+      <h2 id="announceTitle" class="news__title">Объявления</h2>
+      <svg class="ornament" viewBox="0 0 320 24" aria-hidden="true"><use href="#ornament" /></svg>
+    </div>
+    <div class="news-feed" id="feed-announce"></div>
+  </section>
+
   <section class="news" id="news" aria-labelledby="newsTitle">
     <div class="news__head">
       <h2 id="newsTitle" class="news__title">Новости</h2>
@@ -1254,6 +1263,8 @@
   var panelVk = document.getElementById('panel-vk');
   var panelMax = document.getElementById('panel-max');
   var newsSection = document.getElementById('news');
+  var announceSection = document.getElementById('announce');
+  var feedAnnounce = document.getElementById('feed-announce');
 
   var vkState = { loading: false, done: false };
   var remoteMax = [];
@@ -1268,8 +1279,11 @@
   function safeUrl(url) {
     if (typeof url !== 'string') return '';
     var trimmed = url.trim();
+    if (!trimmed) return '';
     if (/^https?:\/\//i.test(trimmed)) return trimmed;
-    return '';
+    if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) return '';
+    if (trimmed.indexOf('//') === 0) return '';
+    return trimmed;
   }
 
   function formatDate(value) {
@@ -1350,7 +1364,8 @@
     var photos = buildPhotos(item.images);
     if (photos) card.appendChild(photos);
     var meta = el('header', 'news-card__meta');
-    var badge = el('span', 'news-card__badge news-card__badge--' + item.source, item.source === 'vk' ? 'ВКонтакте' : 'MAX');
+    var badgeLabel = item.source === 'vk' ? 'ВКонтакте' : (item.source === 'max' ? 'MAX' : 'Объявление');
+    var badge = el('span', 'news-card__badge news-card__badge--' + item.source, badgeLabel);
     meta.appendChild(badge);
     var dateText = formatDate(item.date);
     if (dateText) {
@@ -1523,6 +1538,37 @@
       .catch(function () {});
   }
 
+  function loadAnnouncements() {
+    if (!announceSection || !feedAnnounce) return;
+    if (window.location.protocol === 'file:') return;
+    var url;
+    try {
+      url = new URL('announcements.json', window.location.href).href;
+    } catch (err) {
+      return;
+    }
+    fetch(url, { headers: { Accept: 'application/json' }, cache: 'no-store' })
+      .then(function (r) {
+        if (!r.ok) throw new Error('bad status');
+        return r.json();
+      })
+      .then(function (data) {
+        var raw = Array.isArray(data) ? data : (data && Array.isArray(data.items) ? data.items : []);
+        var list = [];
+        for (var i = 0; i < raw.length; i++) {
+          var item = normalizeItem(raw[i], 'tg');
+          if (item) list.push(item);
+        }
+        list.sort(function (a, b) {
+          return (new Date(b.date).getTime() || 0) - (new Date(a.date).getTime() || 0);
+        });
+        feedAnnounce.innerHTML = '';
+        for (var j = 0; j < list.length; j++) feedAnnounce.appendChild(buildCard(list[j]));
+        announceSection.hidden = list.length === 0;
+      })
+      .catch(function () {});
+  }
+
   function activateTab(source, focusTab) {
     for (var i = 0; i < tabs.length; i++) {
       var tab = tabs[i];
@@ -1578,6 +1624,7 @@
     feedVk.appendChild(buildEmpty('vk', 'empty'));
   }
   renderMax();
+  loadAnnouncements();
   startVkWhenVisible();
   loadMaxFeed();
 })();
