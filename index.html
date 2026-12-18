@@ -788,6 +788,39 @@
 
   .fact__icon svg{width:23px;height:23px}
 
+  .fact__photo{
+    position:relative;
+    flex:0 0 auto;
+    width:86px;
+    aspect-ratio:4/5;
+    border-radius:12px;
+    overflow:hidden;
+    display:grid;
+    place-items:center;
+    background:radial-gradient(circle at 30% 25%, rgba(63,124,224,.42), rgba(15,32,58,.9) 72%);
+    box-shadow:0 0 0 1px rgba(143,192,255,.34), 0 8px 18px rgba(0,0,0,.35);
+  }
+
+  .fact__photo-img{
+    position:relative;
+    display:block;
+    width:100%;
+    height:100%;
+    object-fit:cover;
+  }
+
+  .fact__photo-fallback{
+    position:absolute;
+    inset:0;
+    display:grid;
+    place-items:center;
+    font-family:var(--font-display);
+    font-size:1.45rem;
+    font-weight:700;
+    letter-spacing:.04em;
+    color:var(--cobalt-pale);
+  }
+
   .fact__body{min-width:0}
 
   .fact__label{
@@ -884,6 +917,7 @@
     .org-intro{flex-direction:column; text-align:center; padding:18px 16px}
     .facts{grid-template-columns:1fr; gap:12px}
     .fact{padding:16px 16px 14px}
+    .fact__photo{width:74px}
   }
 
   @media (prefers-reduced-motion:reduce){
@@ -1063,8 +1097,10 @@
             </ul>
           </div>
         </article>
-        <article class="fact">
-          <span class="fact__icon" aria-hidden="true"><svg class="icon"><use href="#ic-leader" /></svg></span>
+        <article class="fact fact--leader">
+          <div class="fact__photo" id="leaderPhoto">
+            <span class="fact__photo-fallback" aria-hidden="true">СН</span>
+          </div>
           <div class="fact__body">
             <p class="fact__label">Руководитель</p>
             <p class="fact__value">Николаев Станислав Николаевич</p>
