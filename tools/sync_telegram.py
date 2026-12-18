@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Забирает объявления о мероприятиях из Telegram-бота и сохраняет их для сайта.
 
-Что делает:
-  • читает новые сообщения бота (getUpdates);
-  • первое сообщение от владельца назначает его администратором объявлений;
-  • текст (и подпись к фото) + фотографии сохраняет в announcements.json и папку announcements/;
-  • команды: /list — список объявлений, /delete ID — удалить объявление;
-  • подтверждение присылает ответным сообщением в Telegram.
+Как это работает для администратора:
+  • /add — добавить объявление по шагам: 1) заголовок → 2) текст → 3) фото (или /skip);
+  • или просто прислать заголовок текстом — бот сам начнёт добавление;
+  • /list — список объявлений, /delete ID — удалить, /cancel — отменить добавление.
+
+Первое сообщение от владельца назначает его администратором объявлений.
+Текст и фото сохраняются в announcements.json и папку announcements/.
 
 Запускается автоматически из GitHub Actions (см. .github/workflows/telegram-announcements.yml).
 Нужны переменные окружения: TELEGRAM_BOT_TOKEN (обязательно), TELEGRAM_ADMIN_ID (необязательно).
@@ -27,6 +28,20 @@ STATE_FILE = os.environ.get("ANNOUNCE_STATE", "announcements.json")
 IMG_DIR = "announcements"
 MAX_ITEMS = 30
 TITLE_LEN = 90
+
+HELP_TEXT = (
+    "Я публикую объявления о мероприятиях на сайте.\n\n"
+    "Чтобы добавить объявление, отправьте /add — я попрошу по шагам:\n"
+    "1) заголовок\n"
+    "2) текст объявления\n"
+    "3) фотографию (если фото не нужно — отправьте /skip)\n\n"
+    "Можно просто прислать заголовок текстом — я начну добавление сам.\n\n"
+    "Команды:\n"
+    "/add — добавить объявление\n"
+    "/list — список объявлений с их ID\n"
+    "/delete ID — удалить объявление\n"
+    "/cancel — отменить добавление"
+)
 
 
 def api(token, method, params=None, timeout=40):
@@ -99,16 +114,6 @@ def fetch_photo(token, file_id, message_id):
         return ""
 
 
-HELP_TEXT = (
-    "Я публикую объявления о мероприятиях на сайте.\n\n"
-    "Пришлите текст объявления (можно с фотографиями) — оно появится на сайте в течение ~10 минут.\n"
-    "Первая строка текста станет заголовком.\n\n"
-    "Команды:\n"
-    "/list — список объявлений с их ID\n"
-    "/delete ID — удалить объявление"
-)
-
-
 def delete_item(state, target):
     items = state.get("items") or []
     for it in list(items):
@@ -122,6 +127,42 @@ def delete_item(state, target):
             state["items"] = items
             return it
     return None
+
+
+def start_wizard(token, chat_id, state, title=None):
+    if title:
+        state["draft"] = {"step": "text", "title": make_title(title), "text": ""}
+        send(token, chat_id, "Заголовок принят ✅\n\nШаг 2 из 3 — пришлите текст объявления.")
+    else:
+        state["draft"] = {"step": "title", "title": "", "text": ""}
+        send(token, chat_id, "Добавляем объявление.\n\nШаг 1 из 3 — пришлите заголовок.")
+
+
+def publish_draft(token, chat_id, state, msg, group, image):
+    draft = state.get("draft") or {}
+    title = (draft.get("title") or "").strip()
+    body = (draft.get("text") or "").strip()
+    item_id = "tg-%s" % msg.get("message_id")
+    items = state.setdefault("items", [])
+    state.pop("draft", None)
+    if any(str(it.get("id")) == item_id for it in items):
+        return
+    ts = msg.get("date") or int(time.time())
+    item = {
+        "id": item_id,
+        "date": datetime.fromtimestamp(ts, tz=timezone.utc).isoformat().replace("+00:00", "Z"),
+        "title": title,
+        "text": body,
+        "images": [image] if image else [],
+    }
+    if group:
+        item["tg_group"] = group
+    items.insert(0, item)
+    print("Опубликовано объявление %s" % item_id)
+    reply = "Объявление опубликовано ✅\nID: %s\n\nОно появится на сайте в течение ~5 минут." % item_id
+    if not image:
+        reply += "\n(без фотографии)"
+    send(token, chat_id, reply)
 
 
 def handle_message(token, state, msg):
@@ -145,9 +186,22 @@ def handle_message(token, state, msg):
 
     text = (msg.get("text") or msg.get("caption") or "").strip()
     lower = text.lower()
+    draft = state.get("draft") or None
+
+    if lower.startswith("/cancel"):
+        if draft:
+            state.pop("draft", None)
+            send(token, chat_id, "Добавление объявления отменено.")
+        else:
+            send(token, chat_id, "Сейчас нет незаконченного объявления.")
+        return
 
     if lower.startswith("/start") or lower.startswith("/help"):
         send(token, chat_id, HELP_TEXT)
+        return
+
+    if lower.startswith("/add"):
+        start_wizard(token, chat_id, state)
         return
 
     if lower.startswith("/list"):
@@ -188,33 +242,49 @@ def handle_message(token, state, msg):
             if it.get("tg_group") == group:
                 if images and images[0] not in (it.get("images") or []):
                     it.setdefault("images", []).append(images[0])
-                if text and not it.get("text"):
-                    it["text"] = text
-                    it["title"] = make_title(text)
                 print("Фото добавлено к объявлению %s" % it.get("id"))
                 return
 
-    item_id = "tg-%s" % msg.get("message_id")
-    if any(str(it.get("id")) == item_id for it in items):
+    if draft:
+        step = draft.get("step")
+        if step == "title":
+            if not text:
+                send(token, chat_id, "Шаг 1 из 3 — пришлите заголовок текстом.")
+                return
+            draft["title"] = make_title(text)
+            draft["step"] = "text"
+            state["draft"] = draft
+            send(token, chat_id, "Заголовок сохранён ✅\n\nШаг 2 из 3 — пришлите текст объявления.")
+            return
+        if step == "text":
+            if not text:
+                send(token, chat_id, "Шаг 2 из 3 — пришлите текст объявления текстом.")
+                return
+            draft["text"] = text
+            draft["step"] = "photo"
+            state["draft"] = draft
+            send(token, chat_id, "Текст сохранён ✅\n\nШаг 3 из 3 — пришлите фотографию. Если фото не нужно, отправьте /skip.")
+            return
+        if step == "photo":
+            if images:
+                publish_draft(token, chat_id, state, msg, group, images[0])
+                return
+            if lower == "/skip":
+                publish_draft(token, chat_id, state, msg, group, "")
+                return
+            send(token, chat_id, "Шаг 3 из 3 — пришлите фотографию или отправьте /skip, чтобы опубликовать без фото.")
+            return
+        state.pop("draft", None)
+
+    if text and not lower.startswith("/"):
+        start_wizard(token, chat_id, state, title=text)
         return
 
-    if not text and not images:
-        send(token, chat_id, "Не понял сообщение. Пришлите текст объявления (можно с фото) или /help.")
+    if images:
+        send(token, chat_id, "Сначала пришлите заголовок объявления текстом (или /add).")
         return
 
-    ts = msg.get("date") or int(time.time())
-    item = {
-        "id": item_id,
-        "date": datetime.fromtimestamp(ts, tz=timezone.utc).isoformat().replace("+00:00", "Z"),
-        "title": make_title(text),
-        "text": text,
-        "images": images,
-    }
-    if group:
-        item["tg_group"] = group
-    items.insert(0, item)
-    print("Опубликовано объявление %s" % item_id)
-    send(token, chat_id, "Объявление опубликовано ✅\nID: %s\n\nОно появится на сайте в течение ~10 минут." % item_id)
+    send(token, chat_id, "Не понял сообщение.\n/add — добавить объявление\n/help — помощь")
 
 
 def prune(state):
