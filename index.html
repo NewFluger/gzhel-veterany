@@ -1168,8 +1168,8 @@
 (function () {
   /* Настройки новостей: укажите ID сообщества ВКонтакте, ссылки на сообщество и канал MAX. */
   var NEWS_CONFIG = {
-    vkGroupId: '',
-    vkUrl: '',
+    vkGroupId: '211840339',
+    vkUrl: 'https://vk.com/club211840339',
     maxUrl: '',
     maxFeedUrl: ''
   };
@@ -1460,21 +1460,6 @@
   }
   renderMax();
   loadMaxFeed();
-
-  if ('IntersectionObserver' in window && newsSection) {
-    var observer = new IntersectionObserver(function (entries) {
-      for (var i = 0; i < entries.length; i++) {
-        if (entries[i].isIntersecting) {
-          observer.disconnect();
-          mountVk();
-          break;
-        }
-      }
-    }, { rootMargin: '120px' });
-    observer.observe(newsSection);
-  } else {
-    mountVk();
-  }
 })();
 </script>
 </body>
