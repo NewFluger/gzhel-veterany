@@ -217,8 +217,15 @@ def handle_message(token, state, msg):
 
     if lower.startswith("/delete"):
         parts = text.split()
+        items = state.get("items") or []
         if len(parts) < 2:
-            send(token, chat_id, "Формат: /delete ID (ID можно узнать командой /list)")
+            if not items:
+                send(token, chat_id, "Объявлений нет — удалять нечего.")
+                return
+            lines = ["Чтобы удалить объявление, отправьте /delete ID. Сейчас на сайте:"]
+            for it in items[:MAX_ITEMS]:
+                lines.append("• /delete %s — %s" % (it.get("id", ""), it.get("title", "") or "(без заголовка)"))
+            send(token, chat_id, "\n".join(lines))
             return
         removed = delete_item(state, parts[1].strip())
         if removed:
