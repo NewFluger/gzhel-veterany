@@ -384,6 +384,7 @@
     overflow:hidden;
     background:#0e1f38;
     min-height:120px;
+    padding:6px 0;
   }
 
   .news-card{
@@ -403,14 +404,44 @@
     }
   }
 
+  .news-card__photos{
+    display:grid;
+    gap:6px;
+    margin-bottom:14px;
+  }
+
+  .news-card__photos--single{
+    grid-template-columns:1fr;
+  }
+
+  .news-card__photos--two{
+    grid-template-columns:repeat(2, minmax(0, 1fr));
+  }
+
+  .news-card__photos--many{
+    grid-template-columns:repeat(2, minmax(0, 1fr));
+  }
+
   .news-card__img{
     display:block;
     width:100%;
-    max-height:320px;
+    height:260px;
     object-fit:cover;
     border-radius:10px;
-    margin-bottom:14px;
     background:#0b1628;
+  }
+
+  .news-card__photos--single .news-card__img{
+    height:auto;
+    max-height:340px;
+  }
+
+  .news-card__photos--many .news-card__img{
+    height:170px;
+  }
+
+  .news-card__photos--two .news-card__img{
+    height:220px;
   }
 
   .news-card__meta{
@@ -1170,12 +1201,12 @@
   var NEWS_CONFIG = {
     vkGroupId: '211840339',
     vkUrl: 'https://vk.com/club211840339',
-    maxUrl: '',
-    maxFeedUrl: ''
+    maxUrl: 'https://max.ru/join/lErtTxdDErOE8eCSWw0HGkuC307g0J8bcaG6WFdXxWI',
+    maxFeedUrl: 'max-news.json'
   };
 
   /* Резервная лента новостей (например, перенесённых из VK или MAX).
-     Формат: { source: 'vk' | 'max', date: 'ГГГГ-ММ-ДД', title: '...', text: '...', url: '...', image: '...' } */
+     Формат: { source: 'vk' | 'max', date: 'ГГГГ-ММ-ДД', title: '...', text: '...', url: '...', image или images: ['...', '...'] } */
   var NEWS_ITEMS = [];
 
   var MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
@@ -1210,18 +1241,33 @@
     return d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear();
   }
 
+  function collectImages(list) {
+    var out = [];
+    if (!list) return out;
+    for (var i = 0; i < list.length; i++) {
+      var u = safeUrl(list[i]);
+      if (u && out.indexOf(u) === -1) out.push(u);
+    }
+    return out;
+  }
+
   function normalizeItem(raw, source) {
     if (!raw || typeof raw !== 'object') return null;
     var title = typeof raw.title === 'string' ? raw.title.trim() : '';
     var text = typeof raw.text === 'string' ? raw.text.trim() : '';
-    if (!title && !text) return null;
+    var images = [];
+    if (Array.isArray(raw.images)) images = collectImages(raw.images);
+    else if (Array.isArray(raw.photos)) images = collectImages(raw.photos);
+    var single = safeUrl(raw.image);
+    if (single && images.indexOf(single) === -1) images.unshift(single);
+    if (!title && !text && !images.length) return null;
     return {
       source: source,
       title: title,
       text: text,
       date: raw.date || raw.published || '',
       url: safeUrl(raw.url),
-      image: safeUrl(raw.image)
+      images: images
     };
   }
 
@@ -1244,17 +1290,28 @@
     return list;
   }
 
-  function buildCard(item) {
-    var card = el('article', 'news-card');
-    if (item.image) {
+  function buildPhotos(images) {
+    var count = images.length;
+    if (!count) return null;
+    var grid = el('div', 'news-card__photos news-card__photos--' + (count === 1 ? 'single' : count === 2 ? 'two' : 'many'));
+    var shown = count > 5 ? 4 : count;
+    for (var i = 0; i < shown; i++) {
       var img = document.createElement('img');
       img.className = 'news-card__img';
-      img.src = item.image;
+      img.src = images[i];
       img.alt = '';
       img.loading = 'lazy';
+      img.decoding = 'async';
       img.referrerPolicy = 'no-referrer';
-      card.appendChild(img);
+      grid.appendChild(img);
     }
+    return grid;
+  }
+
+  function buildCard(item) {
+    var card = el('article', 'news-card');
+    var photos = buildPhotos(item.images);
+    if (photos) card.appendChild(photos);
     var meta = el('header', 'news-card__meta');
     var badge = el('span', 'news-card__badge news-card__badge--' + item.source, item.source === 'vk' ? 'ВКонтакте' : 'MAX');
     meta.appendChild(badge);
@@ -1294,14 +1351,14 @@
     } else {
       text = isVk
         ? 'Публикации из сообщества ВКонтакте появятся здесь автоматически.'
-        : 'Публикации из канала MAX появятся здесь автоматически.';
+        : 'Фотографии и тексты поздравлений из группы MAX появятся здесь автоматически.';
     }
     wrap.appendChild(el('p', 'news-empty__title', 'Новостей пока нет'));
     wrap.appendChild(el('p', 'news-empty__text', text));
 
     var url = isVk ? safeUrl(NEWS_CONFIG.vkUrl) : safeUrl(NEWS_CONFIG.maxUrl);
     if (url) {
-      var btn = el('a', 'news-empty__btn', isVk ? 'Открыть сообщество ВКонтакте' : 'Открыть канал в MAX');
+      var btn = el('a', 'news-empty__btn', isVk ? 'Открыть сообщество ВКонтакте' : 'Открыть группу в MAX');
       btn.href = url;
       btn.target = '_blank';
       btn.rel = 'noopener noreferrer';
@@ -1402,9 +1459,16 @@
   }
 
   function loadMaxFeed() {
-    var url = safeUrl(NEWS_CONFIG.maxFeedUrl);
-    if (!url) return;
-    fetch(url, { headers: { Accept: 'application/json' } })
+    var configured = String(NEWS_CONFIG.maxFeedUrl || '').trim();
+    if (!configured) return;
+    var url;
+    try {
+      url = new URL(configured, window.location.href).href;
+    } catch (err) {
+      return;
+    }
+    if (window.location.protocol === 'file:') return;
+    fetch(url, { headers: { Accept: 'application/json' }, cache: 'no-store' })
       .then(function (r) {
         if (!r.ok) throw new Error('bad status');
         return r.json();
@@ -1434,6 +1498,7 @@
     panelVk.hidden = source !== 'vk';
     panelMax.hidden = source !== 'max';
     if (source === 'vk') mountVk();
+    if (source === 'max') loadMaxFeed();
   }
 
   for (var t = 0; t < tabs.length; t++) {
@@ -1459,7 +1524,6 @@
     feedVk.appendChild(buildEmpty('vk', 'empty'));
   }
   renderMax();
-  loadMaxFeed();
 })();
 </script>
 </body>

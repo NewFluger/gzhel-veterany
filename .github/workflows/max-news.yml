@@ -1,0 +1,51 @@
+name: Новости из группы MAX
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: max-news
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Выгрузить сообщения группы MAX
+        env:
+          MAX_BOT_TOKEN: ${{ secrets.MAX_BOT_TOKEN }}
+          MAX_CHAT_ID: ${{ secrets.MAX_CHAT_ID }}
+        run: |
+          if [ -z "$MAX_BOT_TOKEN" ] || [ -z "$MAX_CHAT_ID" ]; then
+            echo "Секреты MAX_BOT_TOKEN и MAX_CHAT_ID не заданы — пропускаю."
+            exit 0
+          fi
+          if curl -fsS -H "Authorization: $MAX_BOT_TOKEN" "https://platform-api2.max.ru/messages?chat_id=$MAX_CHAT_ID&count=1" -o /dev/null; then
+            python tools/sync_max.py --chat-id "$MAX_CHAT_ID" --count 50 --out max-news.json
+          else
+            echo "API MAX временно недоступен — попробуем в следующий раз."
+          fi
+      - name: Сохранить изменения
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ ! -f max-news.json ]; then
+            echo "max-news.json не создан — сохранять нечего."
+            exit 0
+          fi
+          git add max-news.json
+          if git diff --cached --quiet; then
+            echo "Изменений нет."
+          else
+            git commit -m "Новости из MAX: автообновление"
+            git push
+          fi
