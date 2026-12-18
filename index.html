@@ -1557,11 +1557,28 @@
     activateTab(next.getAttribute('data-source'), true);
   });
 
+  function startVkWhenVisible() {
+    if ('IntersectionObserver' in window && newsSection) {
+      var observer = new IntersectionObserver(function (entries) {
+        for (var i = 0; i < entries.length; i++) {
+          if (entries[i].isIntersecting) {
+            observer.disconnect();
+            mountVk();
+            break;
+          }
+        }
+      }, { threshold: 0.04 });
+      observer.observe(newsSection);
+    } else {
+      mountVk();
+    }
+  }
+
   if (!renderFeed('vk')) {
     feedVk.appendChild(buildEmpty('vk', 'empty'));
   }
   renderMax();
-  mountVk();
+  startVkWhenVisible();
   loadMaxFeed();
 })();
 </script>
