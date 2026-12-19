@@ -1538,36 +1538,78 @@
       .catch(function () {});
   }
 
+  var ANNOUNCE_RAW_BASE = 'https://raw.githubusercontent.com/NewFluger/gzhel-veterany/main/';
+  var announceSignature = '';
+  var announceBusy = false;
+
+  function applyAnnouncements(data, base) {
+    var raw = Array.isArray(data) ? data : (data && Array.isArray(data.items) ? data.items : []);
+    var list = [];
+    for (var i = 0; i < raw.length; i++) {
+      var item = normalizeItem(raw[i], 'tg');
+      if (!item) continue;
+      if (base) {
+        for (var k = 0; k < item.images.length; k++) {
+          if (!/^https?:\/\//i.test(item.images[k])) item.images[k] = base + item.images[k];
+        }
+      }
+      list.push(item);
+    }
+    list.sort(function (a, b) {
+      return (new Date(b.date).getTime() || 0) - (new Date(a.date).getTime() || 0);
+    });
+    var sig = JSON.stringify(list);
+    if (sig === announceSignature) return;
+    announceSignature = sig;
+    feedAnnounce.innerHTML = '';
+    for (var j = 0; j < list.length; j++) feedAnnounce.appendChild(buildCard(list[j]));
+    announceSection.hidden = list.length === 0;
+  }
+
   function loadAnnouncements() {
     if (!announceSection || !feedAnnounce) return;
     if (window.location.protocol === 'file:') return;
-    var url;
+    if (announceBusy) return;
+    announceBusy = true;
+    var here = window.location.href;
+    var rawUrl = ANNOUNCE_RAW_BASE + 'announcements.json?t=' + Date.now();
+    var localUrl;
     try {
-      url = new URL('announcements.json', window.location.href).href;
+      localUrl = new URL('announcements.json', here).href;
     } catch (err) {
+      announceBusy = false;
       return;
     }
-    fetch(url, { headers: { Accept: 'application/json' }, cache: 'no-store' })
+    function done() { announceBusy = false; }
+    fetch(rawUrl, { headers: { Accept: 'application/json' }, cache: 'no-store' })
       .then(function (r) {
         if (!r.ok) throw new Error('bad status');
         return r.json();
       })
       .then(function (data) {
-        var raw = Array.isArray(data) ? data : (data && Array.isArray(data.items) ? data.items : []);
-        var list = [];
-        for (var i = 0; i < raw.length; i++) {
-          var item = normalizeItem(raw[i], 'tg');
-          if (item) list.push(item);
-        }
-        list.sort(function (a, b) {
-          return (new Date(b.date).getTime() || 0) - (new Date(a.date).getTime() || 0);
-        });
-        feedAnnounce.innerHTML = '';
-        for (var j = 0; j < list.length; j++) feedAnnounce.appendChild(buildCard(list[j]));
-        announceSection.hidden = list.length === 0;
+        applyAnnouncements(data, ANNOUNCE_RAW_BASE);
+        done();
       })
-      .catch(function () {});
+      .catch(function () {
+        fetch(localUrl + '?t=' + Date.now(), { headers: { Accept: 'application/json' }, cache: 'no-store' })
+          .then(function (r) {
+            if (!r.ok) throw new Error('bad status');
+            return r.json();
+          })
+          .then(function (data) {
+            applyAnnouncements(data, '');
+          })
+          .catch(function () {})
+          .then(done);
+      });
   }
+
+  window.setInterval(function () {
+    if (!document.hidden) loadAnnouncements();
+  }, 15000);
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) loadAnnouncements();
+  });
 
   function activateTab(source, focusTab) {
     for (var i = 0; i < tabs.length; i++) {
