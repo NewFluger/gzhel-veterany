@@ -577,6 +577,46 @@
     animation:rise .7s .7s var(--ease) backwards;
   }
 
+  .made-by{
+    position:fixed;
+    right:16px;
+    bottom:16px;
+    z-index:35;
+    display:flex;
+    align-items:center;
+    padding:8px 14px;
+    border:1px solid rgba(143,192,255,.26);
+    border-radius:999px;
+    background:rgba(8,18,34,.84);
+    color:#cfdcf0;
+    font-size:.8rem;
+    line-height:1.2;
+    letter-spacing:.02em;
+    box-shadow:0 8px 22px rgba(0,0,0,.35);
+    backdrop-filter:blur(6px);
+    animation:rise .6s 1s var(--ease) backwards;
+  }
+
+  .made-by__name{
+    color:var(--gold-soft);
+    font-weight:700;
+    white-space:nowrap;
+  }
+
+  a.made-by__name{
+    text-decoration:none;
+    border-bottom:1px dashed rgba(233,194,122,.55);
+    transition:color .25s ease, border-color .25s ease;
+  }
+
+  @media (hover:hover){
+    a.made-by__name:hover{color:#fff; border-color:#fff}
+  }
+
+  @media (max-width:640px){
+    .made-by{right:10px; bottom:10px; padding:7px 12px; font-size:.72rem}
+  }
+
   /* ===== Внутренний экран раздела ===== */
   .section-view{
     display:none;
@@ -1059,6 +1099,10 @@
 <body>
 
 <div class="ribbon" aria-hidden="true"></div>
+
+<div class="made-by" id="madeBy">
+  <span class="made-by__text">Сайт был сделан <span class="made-by__name" id="authorName">CoqozaAdrev</span></span>
+</div>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
   <defs>
@@ -2099,6 +2143,22 @@
   loadAnnouncements();
   startVkWhenVisible();
   loadMaxFeed();
+})();
+</script>
+
+<script>
+(function () {
+  var AUTHOR_URL = '';
+  if (!AUTHOR_URL) return;
+  var nameEl = document.getElementById('authorName');
+  if (!nameEl) return;
+  var link = document.createElement('a');
+  link.className = 'made-by__name';
+  link.href = AUTHOR_URL;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = nameEl.textContent;
+  nameEl.parentNode.replaceChild(link, nameEl);
 })();
 </script>
 </body>
