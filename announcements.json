@@ -1,6 +1,16 @@
-{
- "items": [],
- "last_update_id": 706557934,
- "admin_id": 8905471491,
- "admin_username": "XDUSUOK"
+﻿{
+    "items":  [
+                  {
+                      "id":  "tg-check",
+                      "date":  "2026-12-19T05:55:00Z",
+                      "title":  "Проверка объявления",
+                      "text":  "Тестовое объявление для проверки мгновенного обновления.",
+                      "images":  [
+
+                                 ]
+                  }
+              ],
+    "last_update_id":  706557934,
+    "admin_id":  8905471491,
+    "admin_username":  "XDUSUOK"
 }
