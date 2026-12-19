@@ -1,16 +1,25 @@
-{
- "items": [
-  {
-   "id": "tg-35",
-   "date": "2026-12-19T05:49:56Z",
-   "title": "Тест",
-   "text": "Тестирование",
-   "images": [
-    "announcements/img_35.jpg"
-   ]
-  }
- ],
- "last_update_id": 706557939,
- "admin_id": 8905471491,
- "admin_username": "XDUSUOK"
+﻿{
+    "items":  [
+                  {
+                      "id":  "tg-check",
+                      "date":  "2026-12-19T06:00:00Z",
+                      "title":  "Проверка объявления",
+                      "text":  "Тестовое объявление для проверки мгновенного обновления.",
+                      "images":  [
+
+                                 ]
+                  },
+                  {
+                      "id":  "tg-35",
+                      "date":  "2026-12-19T05:49:56Z",
+                      "title":  "Тест",
+                      "text":  "Тестирование",
+                      "images":  [
+                                     "announcements/img_35.jpg"
+                                 ]
+                  }
+              ],
+    "last_update_id":  706557939,
+    "admin_id":  8905471491,
+    "admin_username":  "XDUSUOK"
 }
