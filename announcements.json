@@ -1,6 +1,11 @@
 {
  "items": [],
- "last_update_id": 706557935,
+ "last_update_id": 706557936,
  "admin_id": 8905471491,
- "admin_username": "XDUSUOK"
+ "admin_username": "XDUSUOK",
+ "draft": {
+  "step": "title",
+  "title": "",
+  "text": ""
+ }
 }
