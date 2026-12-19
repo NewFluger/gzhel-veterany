@@ -1857,6 +1857,30 @@
     window.setTimeout(function () { finish(!!window.VK); }, 7000);
   }
 
+  function watchVkPhotoBoxes() {
+    if (!window.MutationObserver || !document.body) return;
+    function handleNode(node) {
+      if (!node || node.nodeType !== 1) return;
+      var frames = node.tagName === 'IFRAME'
+        ? [node]
+        : (node.querySelectorAll ? Array.prototype.slice.call(node.querySelectorAll('iframe')) : []);
+      for (var i = 0; i < frames.length; i++) {
+        var src = frames[i].src || '';
+        if (src.indexOf('al_photos.php') === -1) continue;
+        var match = src.match(/[?&]photo=(-?\d+_\d+)/);
+        frames[i].remove();
+        if (match) window.open('https://vk.com/photo' + match[1], '_blank', 'noopener,noreferrer');
+      }
+    }
+    var observer = new MutationObserver(function (mutations) {
+      for (var i = 0; i < mutations.length; i++) {
+        var added = mutations[i].addedNodes;
+        for (var j = 0; j < added.length; j++) handleNode(added[j]);
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  }
+
   function mountVk() {
     if (vkState.loading || vkState.done) return;
     var group = String(NEWS_CONFIG.vkGroupId || '').trim();
@@ -2141,6 +2165,7 @@
   }
   renderMax();
   loadAnnouncements();
+  watchVkPhotoBoxes();
   startVkWhenVisible();
   loadMaxFeed();
 })();
