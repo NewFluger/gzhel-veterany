@@ -1538,9 +1538,55 @@
       .catch(function () {});
   }
 
+  var ANNOUNCE_API_URL = 'https://api.github.com/repos/NewFluger/gzhel-veterany/contents/announcements.json';
+  var ANNOUNCE_API_FILES = 'https://api.github.com/repos/NewFluger/gzhel-veterany/contents/';
   var ANNOUNCE_RAW_BASE = 'https://raw.githubusercontent.com/NewFluger/gzhel-veterany/main/';
   var announceSignature = '';
+  var announceEtag = '';
   var announceBusy = false;
+  var announceImgMemo = {};
+
+  function decodeBase64Utf8(b64) {
+    var bin = atob((b64 || '').replace(/\s+/g, ''));
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    if (window.TextDecoder) {
+      try { return new TextDecoder('utf-8').decode(bytes); } catch (err) {}
+    }
+    var str = '';
+    for (var j = 0; j < bytes.length; j++) str += String.fromCharCode(bytes[j]);
+    try { return decodeURIComponent(escape(str)); } catch (err2) { return str; }
+  }
+
+  function announceImageType(path) {
+    var low = path.toLowerCase();
+    if (low.indexOf('.png') !== -1) return 'image/png';
+    if (low.indexOf('.webp') !== -1) return 'image/webp';
+    return 'image/jpeg';
+  }
+
+  function loadAnnounceImageBlobUrl(path) {
+    if (announceImgMemo[path]) return announceImgMemo[path];
+    var p = fetch(ANNOUNCE_API_FILES + path + '?t=' + Date.now(), {
+      headers: { Accept: 'application/vnd.github+json' },
+      cache: 'no-store'
+    })
+      .then(function (r) {
+        if (!r.ok) throw new Error('bad status');
+        return r.json();
+      })
+      .then(function (j) {
+        var b64 = (j.content || '').replace(/\s+/g, '');
+        if (!b64) throw new Error('empty');
+        var bin = atob(b64);
+        var bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return URL.createObjectURL(new Blob([bytes], { type: announceImageType(path) }));
+      });
+    announceImgMemo[path] = p;
+    p.catch(function () { delete announceImgMemo[path]; });
+    return p;
+  }
 
   function applyAnnouncements(data, base) {
     var raw = Array.isArray(data) ? data : (data && Array.isArray(data.items) ? data.items : []);
@@ -1548,11 +1594,15 @@
     for (var i = 0; i < raw.length; i++) {
       var item = normalizeItem(raw[i], 'tg');
       if (!item) continue;
+      var rel = null;
       if (base) {
         for (var k = 0; k < item.images.length; k++) {
           if (!/^https?:\/\//i.test(item.images[k])) item.images[k] = base + item.images[k];
         }
+      } else {
+        rel = item.images.slice();
       }
+      item.relImages = rel;
       list.push(item);
     }
     list.sort(function (a, b) {
@@ -1564,6 +1614,25 @@
     feedAnnounce.innerHTML = '';
     for (var j = 0; j < list.length; j++) feedAnnounce.appendChild(buildCard(list[j]));
     announceSection.hidden = list.length === 0;
+
+    var cards = feedAnnounce.querySelectorAll('.news-card');
+    for (var ci = 0; ci < list.length && ci < cards.length; ci++) {
+      var rels = list[ci].relImages;
+      if (!rels || !rels.length) continue;
+      var imgs = cards[ci].querySelectorAll('.news-card__img');
+      for (var ii = 0; ii < imgs.length && ii < rels.length; ii++) {
+        (function (img, path) {
+          if (/^https?:\/\//i.test(path)) return;
+          img.style.opacity = '0';
+          loadAnnounceImageBlobUrl(path).then(function (u) {
+            img.src = u;
+            img.style.opacity = '1';
+          }).catch(function () {
+            img.style.opacity = '1';
+          });
+        })(imgs[ii], rels[ii]);
+      }
+    }
   }
 
   function loadAnnouncements() {
@@ -1571,37 +1640,52 @@
     if (window.location.protocol === 'file:') return;
     if (announceBusy) return;
     announceBusy = true;
-    var here = window.location.href;
-    var rawUrl = ANNOUNCE_RAW_BASE + 'announcements.json?t=' + Date.now();
-    var localUrl;
-    try {
-      localUrl = new URL('announcements.json', here).href;
-    } catch (err) {
-      announceBusy = false;
-      return;
-    }
+
     function done() { announceBusy = false; }
-    fetch(rawUrl, { headers: { Accept: 'application/json' }, cache: 'no-store' })
+
+    function tryPagesFile() {
+      var url;
+      try {
+        url = new URL('announcements.json', window.location.href).href;
+      } catch (err) {
+        done();
+        return;
+      }
+      fetch(url + '?t=' + Date.now(), { headers: { Accept: 'application/json' }, cache: 'no-store' })
+        .then(function (r) { if (!r.ok) throw new Error('bad status'); return r.json(); })
+        .then(function (data) { applyAnnouncements(data, ''); })
+        .catch(function () {})
+        .then(done);
+    }
+
+    function tryRaw() {
+      fetch(ANNOUNCE_RAW_BASE + 'announcements.json?t=' + Date.now(), { headers: { Accept: 'application/json' }, cache: 'no-store' })
+        .then(function (r) { if (!r.ok) throw new Error('bad status'); return r.json(); })
+        .then(function (data) {
+          announceEtag = '';
+          applyAnnouncements(data, ANNOUNCE_RAW_BASE);
+          done();
+        })
+        .catch(function () { tryPagesFile(); });
+    }
+
+    var headers = { Accept: 'application/vnd.github+json' };
+    if (announceEtag) headers['If-None-Match'] = announceEtag;
+    fetch(ANNOUNCE_API_URL + (announceEtag ? '' : '?t=' + Date.now()), { headers: headers, cache: 'no-store' })
       .then(function (r) {
-        if (!r.ok) throw new Error('bad status');
+        if (r.status === 304) return { notModified: true };
+        if (!r.ok) throw new Error('bad status ' + r.status);
+        var et = r.headers.get('ETag');
+        if (et) announceEtag = et;
         return r.json();
       })
-      .then(function (data) {
-        applyAnnouncements(data, ANNOUNCE_RAW_BASE);
+      .then(function (j) {
+        if (j.notModified) { done(); return; }
+        var text = decodeBase64Utf8(j.content || '');
+        applyAnnouncements(JSON.parse(text), '');
         done();
       })
-      .catch(function () {
-        fetch(localUrl + '?t=' + Date.now(), { headers: { Accept: 'application/json' }, cache: 'no-store' })
-          .then(function (r) {
-            if (!r.ok) throw new Error('bad status');
-            return r.json();
-          })
-          .then(function (data) {
-            applyAnnouncements(data, '');
-          })
-          .catch(function () {})
-          .then(done);
-      });
+      .catch(function () { tryRaw(); });
   }
 
   window.setInterval(function () {
