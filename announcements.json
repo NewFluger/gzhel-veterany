@@ -1,16 +1,6 @@
-﻿{
-    "items":  [
-                  {
-                      "id":  "tg-35",
-                      "date":  "2026-12-19T05:49:56Z",
-                      "title":  "Тест",
-                      "text":  "Тестирование",
-                      "images":  [
-                                     "announcements/img_35.jpg"
-                                 ]
-                  }
-              ],
-    "last_update_id":  706557939,
-    "admin_id":  8905471491,
-    "admin_username":  "XDUSUOK"
+{
+ "items": [],
+ "last_update_id": 706557940,
+ "admin_id": 8905471491,
+ "admin_username": "XDUSUOK"
 }
